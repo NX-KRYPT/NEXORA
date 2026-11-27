@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { diffWords } from 'diff'
 import './App.css'
 
 const modules = [
@@ -13,11 +14,21 @@ const modules = [
 ]
 
 function App() {
-  const [activeTool, setActiveTool] = useState<'home' | 'json' | 'markdown'>('home')
+  const [activeTool, setActiveTool] = useState<
+    'home' | 'json' | 'markdown' | 'compare'
+  >('home')
+
   const [json, setJson] = useState('{\n  "name": "NEXORA",\n  "status": "building"\n}')
   const [output, setOutput] = useState('')
   const [message, setMessage] = useState('')
-  const [markdown, setMarkdown] = useState('# Welcome to NEXORA\n\nThis is **Markdown Preview**.\n\n- Easy to use\n- Live preview\n\nWrite some Markdown here!')
+
+  const [markdown, setMarkdown] = useState(
+    '# Welcome to NEXORA\n\nThis is **Markdown Preview**.\n\n- Easy to use\n- Live preview\n\nWrite some Markdown here!'
+  )
+
+  const [originalText, setOriginalText] = useState('')
+  const [modifiedText, setModifiedText] = useState('')
+  const [comparison, setComparison] = useState<ReturnType<typeof diffWords>>([])
 
   function processJSON(mode: 'format' | 'minify' | 'validate') {
     try {
@@ -57,6 +68,12 @@ function App() {
     }
   }
 
+  function compareTexts() {
+    const result = diffWords(originalText, modifiedText)
+    setComparison(result)
+    setMessage('✓ Text comparison completed!')
+  }
+
   const previewHTML = DOMPurify.sanitize(
     marked.parse(markdown, { async: false })
   )
@@ -68,12 +85,79 @@ function App() {
           <span className="brand-icon">N</span>
           NEXORA<span className="dot">.</span>
         </a>
+
         <button className="menu" onClick={() => setActiveTool('home')}>
           {activeTool === 'home' ? '☰' : '← Home'}
         </button>
       </header>
 
-      {activeTool === 'json' ? (
+      {activeTool === 'compare' ? (
+        <section className="tool-page">
+          <span className="eyebrow">NEXORA / DAILY TOOLS</span>
+          <h1>Text <span>Comparison</span></h1>
+          <p>Compare two text versions and find what changed.</p>
+
+          <label className="field-label">ORIGINAL TEXT</label>
+          <textarea
+            className="json-area"
+            value={originalText}
+            onChange={(e) => setOriginalText(e.target.value)}
+            placeholder="Enter original text..."
+            spellCheck={false}
+          />
+
+          <label className="field-label">MODIFIED TEXT</label>
+          <textarea
+            className="json-area"
+            value={modifiedText}
+            onChange={(e) => setModifiedText(e.target.value)}
+            placeholder="Enter modified text..."
+            spellCheck={false}
+          />
+
+          <div className="tool-buttons">
+            <button onClick={compareTexts}>Compare Texts</button>
+            <button onClick={() => {
+              setOriginalText('')
+              setModifiedText('')
+              setComparison([])
+              setMessage('')
+            }}>
+              Clear
+            </button>
+          </div>
+
+          {message && <p className="tool-message">{message}</p>}
+
+          {comparison.length > 0 && (
+            <>
+              <label className="field-label">COMPARISON RESULT</label>
+              <article className="comparison-result">
+                {comparison.map((part, index) => (
+                  <span
+                    key={index}
+                    className={
+                      part.added
+                        ? 'diff-added'
+                        : part.removed
+                          ? 'diff-removed'
+                          : 'diff-unchanged'
+                    }
+                  >
+                    {part.value}
+                  </span>
+                ))}
+              </article>
+
+              <div className="diff-legend">
+                <span className="diff-added">Added text</span>
+                <span className="diff-removed">Removed text</span>
+                <span>Unchanged text</span>
+              </div>
+            </>
+          )}
+        </section>
+      ) : activeTool === 'json' ? (
         <section className="tool-page">
           <span className="eyebrow">NEXORA / DAILY TOOLS</span>
           <h1>JSON <span>Formatter</span></h1>
@@ -105,7 +189,11 @@ function App() {
             spellCheck={false}
           />
 
-          <button className="primary copy-button" disabled={!output} onClick={copyResult}>
+          <button
+            className="primary copy-button"
+            disabled={!output}
+            onClick={copyResult}
+          >
             Copy Result
           </button>
         </section>
@@ -131,7 +219,9 @@ function App() {
             <button onClick={() => {
               setMarkdown('')
               setMessage('')
-            }}>Clear</button>
+            }}>
+              Clear
+            </button>
             <button onClick={copyMarkdown}>Copy Markdown</button>
           </div>
 
@@ -147,11 +237,18 @@ function App() {
         <>
           <section className="hero">
             <span className="eyebrow">✦ YOUR DIGITAL UNIVERSE</span>
-            <h1>Everything you need.<br />
+            <h1>
+              Everything you need.<br />
               <span>One platform.</span>
             </h1>
-            <p>Smarter coding, safer internet and better learning. Welcome to your open-source digital workspace.</p>
-            <button className="primary" onClick={() => document.getElementById('modules')?.scrollIntoView({ behavior: 'smooth' })}>
+            <p>
+              Smarter coding, safer internet and better learning.
+              Welcome to your open-source digital workspace.
+            </p>
+            <button
+              className="primary"
+              onClick={() => document.getElementById('modules')?.scrollIntoView({ behavior: 'smooth' })}
+            >
               Explore NEXORA ↗
             </button>
             <div className="status">● FREE & OPEN SOURCE</div>
@@ -175,13 +272,37 @@ function App() {
                   </div>
                   <h3>{item.name}</h3>
                   <p>{item.desc}</p>
+
                   {item.name === 'Daily Tools' ? (
                     <div className="daily-tool-links">
-                      <button className="card-link" onClick={() => setActiveTool('json')}>
+                      <button
+                        className="card-link"
+                        onClick={() => {
+                          setMessage('')
+                          setActiveTool('json')
+                        }}
+                      >
                         JSON Formatter ↗
                       </button>
-                      <button className="card-link" onClick={() => setActiveTool('markdown')}>
+
+                      <button
+                        className="card-link"
+                        onClick={() => {
+                          setMessage('')
+                          setActiveTool('markdown')
+                        }}
+                      >
                         Markdown Preview ↗
+                      </button>
+
+                      <button
+                        className="card-link"
+                        onClick={() => {
+                          setMessage('')
+                          setActiveTool('compare')
+                        }}
+                      >
+                        Text Comparison ↗
                       </button>
                     </div>
                   ) : (
@@ -193,7 +314,9 @@ function App() {
           </section>
 
           <footer>
-            <div className="brand"><span className="brand-icon">N</span> NEXORA<span className="dot">.</span></div>
+            <div className="brand">
+              <span className="brand-icon">N</span> NEXORA<span className="dot">.</span>
+            </div>
             <p>Built for everyone. Powered by open source.</p>
             <span>© 2026 NEXORA · Apache 2.0</span>
           </footer>

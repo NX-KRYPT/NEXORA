@@ -344,3 +344,46 @@ footer .brand {
   flex-wrap: wrap;
   gap: 10px;
 }
+
+/* Text Comparison Tool */
+.comparison-result {
+  background: #171827;
+  color: #eeeeF8;
+  border: 1px solid #34364b;
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 12px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-added {
+  background: #174b35;
+  color: #9af0bd;
+  border-radius: 3px;
+}
+
+.diff-removed {
+  background: #57272e;
+  color: #ffadb5;
+  text-decoration: line-through;
+  border-radius: 3px;
+}
+
+.diff-unchanged {
+  color: #eeeeF8;
+}
+
+.diff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.diff-legend span {
+  padding: 4px 8px;
+  border-radius: 5px;
+}
