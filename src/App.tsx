@@ -1,5 +1,6 @@
-
 import { useState } from 'react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import './App.css'
 
 const modules = [
@@ -12,10 +13,11 @@ const modules = [
 ]
 
 function App() {
-  const [activeTool, setActiveTool] = useState(false)
+  const [activeTool, setActiveTool] = useState<'home' | 'json' | 'markdown'>('home')
   const [json, setJson] = useState('{\n  "name": "NEXORA",\n  "status": "building"\n}')
   const [output, setOutput] = useState('')
   const [message, setMessage] = useState('')
+  const [markdown, setMarkdown] = useState('# Welcome to NEXORA\n\nThis is **Markdown Preview**.\n\n- Easy to use\n- Live preview\n\nWrite some Markdown here!')
 
   function processJSON(mode: 'format' | 'minify' | 'validate') {
     try {
@@ -46,19 +48,32 @@ function App() {
     }
   }
 
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(markdown)
+      setMessage('✓ Markdown copied!')
+    } catch {
+      setMessage('Copy unavailable. Please select and copy the text.')
+    }
+  }
+
+  const previewHTML = DOMPurify.sanitize(
+    marked.parse(markdown, { async: false })
+  )
+
   return (
     <main className="app">
       <header className="navbar">
-        <a className="brand" href="#">
+        <a className="brand" href="#" onClick={() => setActiveTool('home')}>
           <span className="brand-icon">N</span>
           NEXORA<span className="dot">.</span>
         </a>
-        <button className="menu" onClick={() => setActiveTool(false)}>
-          {activeTool ? '← Home' : '☰'}
+        <button className="menu" onClick={() => setActiveTool('home')}>
+          {activeTool === 'home' ? '☰' : '← Home'}
         </button>
       </header>
 
-      {activeTool ? (
+      {activeTool === 'json' ? (
         <section className="tool-page">
           <span className="eyebrow">NEXORA / DAILY TOOLS</span>
           <h1>JSON <span>Formatter</span></h1>
@@ -69,7 +84,7 @@ function App() {
             className="json-area"
             value={json}
             onChange={(e) => setJson(e.target.value)}
-            placeholder='Paste your JSON here...'
+            placeholder="Paste your JSON here..."
             spellCheck={false}
           />
 
@@ -93,6 +108,40 @@ function App() {
           <button className="primary copy-button" disabled={!output} onClick={copyResult}>
             Copy Result
           </button>
+        </section>
+      ) : activeTool === 'markdown' ? (
+        <section className="tool-page">
+          <span className="eyebrow">NEXORA / DAILY TOOLS</span>
+          <h1>Markdown <span>Preview</span></h1>
+          <p>Write Markdown and see your formatted result instantly.</p>
+
+          <label className="field-label">MARKDOWN INPUT</label>
+          <textarea
+            className="json-area markdown-editor"
+            value={markdown}
+            onChange={(e) => {
+              setMarkdown(e.target.value)
+              setMessage('')
+            }}
+            placeholder="Write Markdown here..."
+            spellCheck={false}
+          />
+
+          <div className="tool-buttons">
+            <button onClick={() => {
+              setMarkdown('')
+              setMessage('')
+            }}>Clear</button>
+            <button onClick={copyMarkdown}>Copy Markdown</button>
+          </div>
+
+          {message && <p className="tool-message">{message}</p>}
+
+          <label className="field-label">LIVE PREVIEW</label>
+          <article
+            className="markdown-preview"
+            dangerouslySetInnerHTML={{ __html: previewHTML }}
+          />
         </section>
       ) : (
         <>
@@ -127,9 +176,14 @@ function App() {
                   <h3>{item.name}</h3>
                   <p>{item.desc}</p>
                   {item.name === 'Daily Tools' ? (
-                    <button className="card-link" onClick={() => setActiveTool(true)}>
-                      Open JSON Tool ↗
-                    </button>
+                    <div className="daily-tool-links">
+                      <button className="card-link" onClick={() => setActiveTool('json')}>
+                        JSON Formatter ↗
+                      </button>
+                      <button className="card-link" onClick={() => setActiveTool('markdown')}>
+                        Markdown Preview ↗
+                      </button>
+                    </div>
                   ) : (
                     <span className="card-arrow">Coming soon</span>
                   )}
@@ -150,5 +204,3 @@ function App() {
 }
 
 export default App
-
-

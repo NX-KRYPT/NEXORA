@@ -291,3 +291,56 @@ footer .brand {
   cursor: pointer;
 }
 
+
+/* Markdown Preview */
+.markdown-editor {
+  min-height: 220px;
+  font-family: monospace;
+  line-height: 1.6;
+}
+
+.markdown-preview {
+  background: #171827;
+  color: #eeeeF8;
+  border: 1px solid #34364b;
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3 {
+  color: #a995ff;
+}
+
+.markdown-preview a {
+  color: #8bb8ff;
+}
+
+.markdown-preview pre {
+  background: #0d0e18;
+  padding: 14px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.markdown-preview code {
+  background: #292a40;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+
+.markdown-preview blockquote {
+  border-left: 3px solid #9275ff;
+  padding-left: 12px;
+  color: #b8b8ca;
+}
+
+.daily-tool-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
