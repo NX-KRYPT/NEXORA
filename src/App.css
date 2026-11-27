@@ -387,3 +387,93 @@ footer .brand {
   padding: 4px 8px;
   border-radius: 5px;
 }
+
+/* Code Snippet Manager */
+.snippet-input {
+  width: 100%;
+  padding: 13px 15px;
+  margin: 8px 0 20px;
+  background: #171827;
+  color: #eeeeF8;
+  border: 1px solid #34364b;
+  border-radius: 9px;
+  font: inherit;
+  outline: none;
+}
+
+.snippet-input:focus {
+  border-color: #8b7cff;
+}
+
+.snippet-editor {
+  min-height: 180px;
+  font-family: monospace;
+}
+
+.snippet-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.snippet-empty {
+  padding: 22px;
+  margin-top: 12px;
+  color: #a5a6b8;
+  background: #171827;
+  border: 1px dashed #34364b;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.snippet-list {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.snippet-card {
+  min-width: 0;
+  padding: 18px;
+  background: #171827;
+  border: 1px solid #34364b;
+  border-radius: 12px;
+}
+
+.snippet-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.snippet-card-top h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.snippet-code {
+  max-height: 300px;
+  overflow: auto;
+  padding: 15px;
+  margin: 0;
+  background: #10111c;
+  color: #eeeeF8;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.snippet-actions {
+  margin-top: 14px;
+}
+
+.snippet-actions button:last-child {
+  background: #57272e;
+}

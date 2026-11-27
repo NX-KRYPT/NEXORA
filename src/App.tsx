@@ -1,8 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { diffWords } from 'diff'
 import './App.css'
+
+type Snippet = {
+  id: string
+  title: string
+  language: string
+  code: string
+}
 
 const modules = [
   { icon: '🤖', name: 'AI Assistant', desc: 'Understand code and errors', tag: 'AI' },
@@ -15,7 +22,7 @@ const modules = [
 
 function App() {
   const [activeTool, setActiveTool] = useState<
-    'home' | 'json' | 'markdown' | 'compare'
+    'home' | 'json' | 'markdown' | 'compare' | 'snippets'
   >('home')
 
   const [json, setJson] = useState('{\n  "name": "NEXORA",\n  "status": "building"\n}')
@@ -29,6 +36,27 @@ function App() {
   const [originalText, setOriginalText] = useState('')
   const [modifiedText, setModifiedText] = useState('')
   const [comparison, setComparison] = useState<ReturnType<typeof diffWords>>([])
+
+  const [snippets, setSnippets] = useState<Snippet[]>(() => {
+    try {
+      const saved = localStorage.getItem('nexora-snippets')
+      return saved ? JSON.parse(saved) as Snippet[] : []
+    } catch {
+      return []
+    }
+  })
+
+  const [snippetTitle, setSnippetTitle] = useState('')
+  const [snippetLanguage, setSnippetLanguage] = useState('JavaScript')
+  const [snippetCode, setSnippetCode] = useState('')
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nexora-snippets', JSON.stringify(snippets))
+    } catch {
+      setMessage('Unable to save snippets in this browser.')
+    }
+  }, [snippets])
 
   function processJSON(mode: 'format' | 'minify' | 'validate') {
     try {
@@ -72,6 +100,39 @@ function App() {
     const result = diffWords(originalText, modifiedText)
     setComparison(result)
     setMessage('✓ Text comparison completed!')
+  }
+
+  function addSnippet() {
+    if (!snippetTitle.trim() || !snippetCode.trim()) {
+      setMessage('Please enter a title and some code.')
+      return
+    }
+
+    const newSnippet: Snippet = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      title: snippetTitle.trim(),
+      language: snippetLanguage,
+      code: snippetCode,
+    }
+
+    setSnippets((current) => [newSnippet, ...current])
+    setSnippetTitle('')
+    setSnippetCode('')
+    setMessage('✓ Snippet saved successfully!')
+  }
+
+  async function copySnippet(code: string) {
+    try {
+      await navigator.clipboard.writeText(code)
+      setMessage('✓ Snippet copied!')
+    } catch {
+      setMessage('Copy unavailable. Please select and copy the code.')
+    }
+  }
+
+  function deleteSnippet(id: string) {
+    setSnippets((current) => current.filter((snippet) => snippet.id !== id))
+    setMessage('Snippet deleted.')
   }
 
   const previewHTML = DOMPurify.sanitize(
@@ -233,6 +294,96 @@ function App() {
             dangerouslySetInnerHTML={{ __html: previewHTML }}
           />
         </section>
+      ) : activeTool === 'snippets' ? (
+        <section className="tool-page">
+          <span className="eyebrow">NEXORA / DAILY TOOLS</span>
+          <h1>Code Snippet <span>Manager</span></h1>
+          <p>Save, organize and copy your useful code snippets.</p>
+
+          <label className="field-label">SNIPPET TITLE</label>
+          <input
+            className="snippet-input"
+            value={snippetTitle}
+            onChange={(e) => setSnippetTitle(e.target.value)}
+            placeholder="Example: My JavaScript function"
+          />
+
+          <label className="field-label">PROGRAMMING LANGUAGE</label>
+          <select
+            className="snippet-input"
+            value={snippetLanguage}
+            onChange={(e) => setSnippetLanguage(e.target.value)}
+          >
+            <option>JavaScript</option>
+            <option>TypeScript</option>
+            <option>HTML</option>
+            <option>CSS</option>
+            <option>Python</option>
+            <option>Java</option>
+            <option>C</option>
+            <option>C++</option>
+            <option>PHP</option>
+            <option>SQL</option>
+            <option>JSON</option>
+            <option>Bash</option>
+            <option>Other</option>
+          </select>
+
+          <label className="field-label">YOUR CODE</label>
+          <textarea
+            className="json-area snippet-editor"
+            value={snippetCode}
+            onChange={(e) => setSnippetCode(e.target.value)}
+            placeholder="Paste or write your code here..."
+            spellCheck={false}
+          />
+
+          <div className="tool-buttons">
+            <button onClick={addSnippet}>Save Snippet</button>
+            <button onClick={() => {
+              setSnippetTitle('')
+              setSnippetCode('')
+              setMessage('')
+            }}>
+              Clear
+            </button>
+          </div>
+
+          {message && <p className="tool-message">{message}</p>}
+
+          <div className="snippet-heading">
+            <label className="field-label">SAVED SNIPPETS</label>
+            <span className="count">{snippets.length} SAVED</span>
+          </div>
+
+          {snippets.length === 0 ? (
+            <p className="snippet-empty">
+              No snippets saved yet. Add your first code snippet above.
+            </p>
+          ) : (
+            <div className="snippet-list">
+              {snippets.map((snippet) => (
+                <article className="snippet-card" key={snippet.id}>
+                  <div className="snippet-card-top">
+                    <h3>{snippet.title}</h3>
+                    <span className="tag">{snippet.language}</span>
+                  </div>
+
+                  <pre className="snippet-code"><code>{snippet.code}</code></pre>
+
+                  <div className="tool-buttons snippet-actions">
+                    <button onClick={() => copySnippet(snippet.code)}>
+                      Copy Code
+                    </button>
+                    <button onClick={() => deleteSnippet(snippet.id)}>
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       ) : (
         <>
           <section className="hero">
@@ -304,6 +455,16 @@ function App() {
                       >
                         Text Comparison ↗
                       </button>
+
+                      <button
+                        className="card-link"
+                        onClick={() => {
+                          setMessage('')
+                          setActiveTool('snippets')
+                        }}
+                      >
+                        Code Snippet Manager ↗
+                      </button>
                     </div>
                   ) : (
                     <span className="card-arrow">Coming soon</span>
@@ -315,7 +476,8 @@ function App() {
 
           <footer>
             <div className="brand">
-              <span className="brand-icon">N</span> NEXORA<span className="dot">.</span>
+              <span className="brand-icon">N</span>
+              NEXORA<span className="dot">.</span>
             </div>
             <p>Built for everyone. Powered by open source.</p>
             <span>© 2026 NEXORA · Apache 2.0</span>
