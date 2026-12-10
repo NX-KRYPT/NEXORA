@@ -3,6 +3,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { diffWords } from 'diff'
 import './App.css'
+import ErrorTranslator from './ErrorTranslator'
 
 type Snippet = {
   id: string
@@ -22,7 +23,7 @@ const modules = [
 
 function App() {
   const [activeTool, setActiveTool] = useState<
-    'home' | 'json' | 'markdown' | 'compare' | 'snippets'
+    'home' | 'json' | 'markdown' | 'compare' | 'snippets' | 'error'
   >('home')
 
   const [json, setJson] = useState('{\n  "name": "NEXORA",\n  "status": "building"\n}')
@@ -152,7 +153,9 @@ function App() {
         </button>
       </header>
 
-      {activeTool === 'compare' ? (
+      {activeTool === 'error' ? (
+        <ErrorTranslator />
+      ) : activeTool === 'compare' ? (
         <section className="tool-page">
           <span className="eyebrow">NEXORA / DAILY TOOLS</span>
           <h1>Text <span>Comparison</span></h1>
@@ -464,6 +467,16 @@ function App() {
                         }}
                       >
                         Code Snippet Manager ↗
+                      </button>
+
+                      <button
+                        className="card-link"
+                        onClick={() => {
+                          setMessage('')
+                          setActiveTool('error')
+                        }}
+                      >
+                        Error Translator ↗
                       </button>
                     </div>
                   ) : (
