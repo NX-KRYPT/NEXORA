@@ -26,17 +26,58 @@ type ReadmeReport = {
   score: number
 }
 
+type LinkCheck = {
+  url: string
+  status: 'working' | 'broken' | 'unverified'
+  detail: string
+}
+
+function extractReadmeLinks(markdown: string): string[] {
+  const links = new Set<string>()
+
+  const markdownLinks = /\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g
+  const plainUrls = /https?:\/\/[^\s<>)\]]+/g
+
+  for (const match of markdown.matchAll(markdownLinks)) {
+    links.add(match[1])
+  }
+
+  for (const match of markdown.matchAll(plainUrls)) {
+    links.add(match[0].replace(/[.,!?;:]+$/, ''))
+  }
+
+
+  return [...links]
+}
+
+async function checkReadmeLinks(
+  markdown: string
+): Promise<LinkCheck[]> {
+  const urls = extractReadmeLinks(markdown)
+
+  return urls.map((url): LinkCheck => ({
+    url,
+    status: 'unverified',
+    detail: 'Automatic link verification is unavailable. Open the URL to check it manually.'
+  }))
+}
+
+
 function RepoDoctor() {
+
   const [repoUrl, setRepoUrl] = useState('')
   const [repo, setRepo] = useState<RepoData | null>(null)
   const [readmeReport, setReadmeReport] = useState<ReadmeReport | null>(null)
-  const [loading, setLoading] = useState(false)
+const [linkReport, setLinkReport] = useState<LinkCheck[]>([])  
+const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
   async function inspectRepository() {
     setMessage('')
     setRepo(null)
     setReadmeReport(null)
+    setLinkReport([])
+
 
     const match = repoUrl.trim().match(
       /^https:\/\/github\.com\/([^/\s]+)\/([^/\s?#]+)\/?$/
@@ -96,6 +137,8 @@ function RepoDoctor() {
             (character) => character.charCodeAt(0)
           )
           const readmeText = new TextDecoder('utf-8').decode(bytes)
+
+          setLinkReport(await checkReadmeLinks(readmeText))          
 
           const checks: ReadmeCheck[] = [
             {
@@ -222,6 +265,54 @@ function RepoDoctor() {
           </div>
         </div>
       )}
+
+{readmeReport?.status === 'found' && (
+  <div className="link-check">
+    <span className="eyebrow">README LINK CHECK</span>
+    <h2>Link <span>Analysis</span></h2>
+
+    {linkReport.length === 0 ? (
+      <p>No external links found in README.</p>
+    ) : (
+      <>
+        <div className="link-check-summary">
+          <span>
+            Working: {linkReport.filter(link => link.status === 'working').length}
+          </span>
+          <span>
+            Broken: {linkReport.filter(link => link.status === 'broken').length}
+          </span>
+          <span>
+            Unverified: {linkReport.filter(link => link.status === 'unverified').length}
+          </span>
+        </div>
+
+        <div className="link-check-list">
+          {linkReport.map((link, index) => (
+            <div className="link-check-item" key={`${link.url}-${index}`}>
+              <div>
+                <a href={link.url} target="_blank" rel="noreferrer">
+                  {link.url}
+                </a>
+                <p>{link.detail}</p>
+              </div>
+
+              <span className={`link-${link.status}`}>
+                {link.status}
+              </span>
+            </div>
+          ))}
+        </div>
+      </>
+    )}
+
+    <p className="repo-note">
+     Links are extracted from the README. Their live status is not automatically verified.
+     Unverified does not mean broken.
+    </p>
+  </div>
+)}
+
 
       {readmeReport && (
         <div className="readme-check">

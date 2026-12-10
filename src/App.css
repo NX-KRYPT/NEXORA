@@ -667,3 +667,83 @@ footer .brand {
     align-items: flex-start;
   }
 }
+
+
+/* README Link Checker */
+
+.link-check {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--border-color, #333);
+  border-radius: 14px;
+  background: var(--card-bg, rgba(255,255,255,0.03));
+}
+
+.link-check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.link-check-summary span {
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(128,128,128,0.12);
+  font-size: 13px;
+}
+
+.link-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.link-check-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(128,128,128,0.08);
+}
+
+.link-check-item a {
+  overflow-wrap: anywhere;
+  color: var(--accent, #60a5fa);
+}
+
+.link-check-item p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.link-working,
+.link-broken,
+.link-unverified {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.link-working {
+  color: #22c55e;
+}
+
+.link-broken {
+  color: #ef4444;
+}
+
+.link-unverified {
+  color: #eab308;
+}
+
+@media (max-width: 600px) {
+  .link-check-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
