@@ -581,3 +581,89 @@ footer .brand {
     padding: 15px;
   }
 }
+
+/* README Quality Checker */
+.readme-check {
+  margin-top: 24px;
+  padding: 20px;
+  background: #171827;
+  border: 1px solid #34364b;
+  border-radius: 12px;
+}
+
+.readme-check h2 {
+  margin: 12px 0;
+}
+
+.readme-score {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 16px;
+  background: #10111c;
+  border-radius: 10px;
+}
+
+.readme-score strong {
+  color: #a99cff;
+  font-size: 30px;
+}
+
+.readme-score span {
+  color: #a5a6b8;
+  font-size: 14px;
+}
+
+.readme-check-list {
+  display: grid;
+  gap: 12px;
+}
+
+.readme-check-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  background: #10111c;
+  border: 1px solid #34364b;
+  border-radius: 9px;
+}
+
+.readme-check-item strong {
+  color: #eeeeF8;
+}
+
+.readme-check-item p {
+  margin: 6px 0 0;
+  color: #a5a6b8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.check-pass,
+.check-fail {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.check-pass {
+  color: #65d6a0;
+}
+
+.check-fail {
+  color: #ff9999;
+}
+
+@media (max-width: 520px) {
+  .readme-check {
+    padding: 15px;
+  }
+
+  .readme-check-item {
+    align-items: flex-start;
+  }
+}

@@ -14,15 +14,29 @@ type RepoData = {
   updated_at: string
 }
 
+type ReadmeCheck = {
+  label: string
+  passed: boolean
+  detail: string
+}
+
+type ReadmeReport = {
+  status: 'found' | 'missing' | 'unavailable'
+  checks: ReadmeCheck[]
+  score: number
+}
+
 function RepoDoctor() {
   const [repoUrl, setRepoUrl] = useState('')
   const [repo, setRepo] = useState<RepoData | null>(null)
+  const [readmeReport, setReadmeReport] = useState<ReadmeReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
   async function inspectRepository() {
     setMessage('')
     setRepo(null)
+    setReadmeReport(null)
 
     const match = repoUrl.trim().match(
       /^https:\/\/github\.com\/([^/\s]+)\/([^/\s?#]+)\/?$/
@@ -37,9 +51,9 @@ function RepoDoctor() {
     setLoading(true)
 
     try {
-      const response = await fetch(
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`
-      )
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`
+
+      const response = await fetch(apiUrl)
 
       if (!response.ok) {
         throw new Error(
@@ -52,6 +66,83 @@ function RepoDoctor() {
       const data: RepoData = await response.json()
       setRepo(data)
       setMessage('Repository information loaded successfully.')
+
+      // Read README using GitHub's public API.
+      try {
+        const readmeResponse = await fetch(`${apiUrl}/readme`)
+
+        if (readmeResponse.status === 404) {
+          setReadmeReport({
+            status: 'missing',
+            checks: [],
+            score: 0
+          })
+        } else if (!readmeResponse.ok) {
+          setReadmeReport({
+            status: 'unavailable',
+            checks: [],
+            score: 0
+          })
+        } else {
+          const readmeData = await readmeResponse.json()
+
+          if (readmeData.encoding !== 'base64' || !readmeData.content) {
+            throw new Error('README content format is unavailable.')
+          }
+
+          const binary = atob(readmeData.content.replace(/\s/g, ''))
+          const bytes = Uint8Array.from(
+            binary,
+            (character) => character.charCodeAt(0)
+          )
+          const readmeText = new TextDecoder('utf-8').decode(bytes)
+
+          const checks: ReadmeCheck[] = [
+            {
+              label: 'Project description',
+              passed: /^#{1,2}\s+.+/m.test(readmeText) ||
+                Boolean(data.description),
+              detail: 'A project heading or repository description should explain the project.'
+            },
+            {
+              label: 'Installation instructions',
+              passed: /installation|install|setup|getting started|npm install|pip install/i.test(readmeText),
+              detail: 'Look for steps explaining how to install or set up the project.'
+            },
+            {
+              label: 'Usage instructions',
+              passed: /usage|how to use|quick start|examples|getting started/i.test(readmeText),
+              detail: 'Look for instructions or examples explaining how to use the project.'
+            },
+            {
+              label: 'License information',
+              passed: /license|licence|apache-2\.0|mit license|gnu general public/i.test(readmeText),
+              detail: 'Look for a license section or license reference in the README.'
+            },
+            {
+              label: 'Contribution guidelines',
+              passed: /contribut|pull request|code of conduct|development guidelines/i.test(readmeText),
+              detail: 'Look for guidance explaining how people can contribute.'
+            }
+          ]
+
+          const score = Math.round(
+            (checks.filter((check) => check.passed).length / checks.length) * 100
+          )
+
+          setReadmeReport({
+            status: 'found',
+            checks,
+            score
+          })
+        }
+      } catch {
+        setReadmeReport({
+          status: 'unavailable',
+          checks: [],
+          score: 0
+        })
+      }
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -132,8 +223,51 @@ function RepoDoctor() {
         </div>
       )}
 
+      {readmeReport && (
+        <div className="readme-check">
+          <span className="eyebrow">README QUALITY CHECK</span>
+          <h2>README <span>Analysis</span></h2>
+
+          {readmeReport.status === 'missing' ? (
+            <p className="repo-message">
+              README file was not found in this public repository.
+            </p>
+          ) : readmeReport.status === 'unavailable' ? (
+            <p className="repo-message">
+              README content could not be inspected. Try again later.
+            </p>
+          ) : (
+            <>
+              <div className="readme-score">
+                <strong>{readmeReport.score}%</strong>
+                <span>README checklist score</span>
+              </div>
+
+              <div className="readme-check-list">
+                {readmeReport.checks.map((check) => (
+                  <div className="readme-check-item" key={check.label}>
+                    <div>
+                      <strong>{check.label}</strong>
+                      <p>{check.detail}</p>
+                    </div>
+                    <span className={check.passed ? 'check-pass' : 'check-fail'}>
+                      {check.passed ? 'Found' : 'Missing'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <p className="repo-note">
+                This score is based on simple README text checks. It is not
+                a complete quality review or a security audit.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
       <p className="repo-note">
-        This initial version reads public repository information only.
+        This tool reads public GitHub repository information only.
         It does not modify repositories or perform a security audit.
       </p>
     </section>
