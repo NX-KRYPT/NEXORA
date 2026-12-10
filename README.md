@@ -16,5 +16,7 @@ NEXORA is a free and open-source platform for developers and learners.
 
 ## License
 
+Read the full license: https://www.apache.org/licenses/LICENSE-2.0
+
 Apache License 2.0
 
