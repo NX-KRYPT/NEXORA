@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify'
 import { diffWords } from 'diff'
 import './App.css'
 import ErrorTranslator from './ErrorTranslator'
+import RepoDoctor from './RepoDoctor'
 
 type Snippet = {
   id: string
@@ -23,7 +24,7 @@ const modules = [
 
 function App() {
   const [activeTool, setActiveTool] = useState<
-    'home' | 'json' | 'markdown' | 'compare' | 'snippets' | 'error'
+    'home' | 'json' | 'markdown' | 'compare' | 'snippets' | 'error' | 'repo'
   >('home')
 
   const [json, setJson] = useState('{\n  "name": "NEXORA",\n  "status": "building"\n}')
@@ -153,7 +154,9 @@ function App() {
         </button>
       </header>
 
-      {activeTool === 'error' ? (
+      {activeTool === 'repo' ? (
+        <RepoDoctor />
+      ) : activeTool === 'error' ? (
         <ErrorTranslator />
       ) : activeTool === 'compare' ? (
         <section className="tool-page">
@@ -479,6 +482,16 @@ function App() {
                         Error Translator ↗
                       </button>
                     </div>
+                  ) : item.name === 'Repo Doctor' ? (
+                    <button
+                      className="card-link"
+                      onClick={() => {
+                        setMessage('')
+                        setActiveTool('repo')
+                      }}
+                    >
+                      Open Repo Doctor ↗
+                    </button>
                   ) : (
                     <span className="card-arrow">Coming soon</span>
                   )}
