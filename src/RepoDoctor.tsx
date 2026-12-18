@@ -35,6 +35,8 @@ type LinkCheck = {
 type Dependency = {
   name: string
   version: string
+  latestVersion: string | null
+  status: 'latest' | 'different' | 'unavailable'
 }
 
 type DependencyReport = {
@@ -85,6 +87,168 @@ const [dependencyReport, setDependencyReport] =
 const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
+function isVersionWithinRange(
+  declared: string,
+  latest: string
+): boolean | null {
+  const clean = (value: string) =>
+    value.replace(/^[=v]/, '').split('+')[0]
+
+  const parse = (value: string) => {
+    const match = clean(value).match(
+      /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
+    )
+
+    if (!match) return null
+
+    return {
+      major: Number(match[1]),
+      minor: Number(match[2]),
+      patch: Number(match[3]),
+      prerelease: Boolean(match[4])
+    }
+  }
+
+  const current = parse(latest)
+
+  if (!current) return null
+
+  const range = declared.trim()
+
+  if (range === '*' || /^[xX]$/.test(range)) {
+    return true
+  }
+
+  const operator = range[0]
+  const versionText =
+    operator === '^' || operator === '~'
+      ? range.slice(1)
+      : range
+
+  const target = parse(versionText)
+
+  if (!target) return null
+
+  const currentValue = [
+    current.major,
+    current.minor,
+    current.patch
+  ]
+
+  const targetValue = [
+    target.major,
+    target.minor,
+    target.patch
+  ]
+
+  const compare = (
+    a: number[],
+    b: number[]
+  ) => {
+    for (let i = 0; i < 3; i++) {
+      if (a[i] > b[i]) return 1
+      if (a[i] < b[i]) return -1
+    }
+    return 0
+  }
+
+  if (
+  !range.startsWith('^') &&
+  !range.startsWith('~')
+) {
+  return compare(currentValue, targetValue) === 0
+}
+
+  if (operator === '^') {
+    if (compare(currentValue, targetValue) < 0) return false
+
+    let upper: number[]
+
+    if (target.major > 0) {
+      upper = [target.major + 1, 0, 0]
+    } else if (target.minor > 0) {
+      upper = [0, target.minor + 1, 0]
+    } else {
+      upper = [0, 0, target.patch + 1]
+    }
+
+    return compare(currentValue, upper) < 0
+  }
+
+  if (operator === '~') {
+    return (
+      compare(currentValue, targetValue) >= 0 &&
+      compare(currentValue, [
+        target.major,
+        target.minor + 1,
+        0
+      ]) < 0
+    )
+  }
+
+  return null
+}
+
+async function checkDependencyVersion(
+  name: string,
+  version: unknown
+): Promise<Dependency> {
+  const declaredVersion = String(version).trim()
+
+  if (
+    /^(workspace:|file:|link:|git\+|https?:|github:|bitbucket:|gitlab:|npm:)/i.test(
+      declaredVersion
+    )
+  ) {
+    return {
+      name,
+      version: declaredVersion,
+      latestVersion: null,
+      status: 'unavailable'
+    }
+  }
+
+  try {
+    const response = await fetch(
+      `https://registry.npmjs.org/${encodeURIComponent(name)}/latest`
+    )
+
+    if (!response.ok) {
+      throw new Error('npm registry request failed')
+    }
+
+    const data = await response.json()
+    const latestVersion =
+      typeof data.version === 'string' ? data.version : null
+
+    if (!latestVersion) {
+      throw new Error('Latest version unavailable')
+    }
+
+    const compatible = isVersionWithinRange(
+      declaredVersion,
+      latestVersion
+    )
+
+    return {
+      name,
+      version: declaredVersion,
+      latestVersion,
+      status:
+        compatible === true
+          ? 'latest'
+          : 'different'
+    }
+  } catch {
+    return {
+      name,
+      version: declaredVersion,
+      latestVersion: null,
+      status: 'unavailable'
+    }
+  }
+}
+
 async function fetchDependencyReport(
   apiUrl: string
 ): Promise<DependencyReport> {
@@ -125,18 +289,18 @@ async function fetchDependencyReport(
 
     return {
       status: 'found',
-      production: Object.entries(
-        packageData.dependencies || {}
-      ).map(([name, version]) => ({
-        name,
-        version: String(version)
-      })),
-      development: Object.entries(
-        packageData.devDependencies || {}
-      ).map(([name, version]) => ({
-        name,
-        version: String(version)
-      }))
+      production: await Promise.all(
+  Object.entries(packageData.dependencies || {}).map(
+    ([name, version]) =>
+      checkDependencyVersion(name, version)
+  )
+),
+      development: await Promise.all(
+  Object.entries(packageData.devDependencies || {}).map(
+    ([name, version]) =>
+      checkDependencyVersion(name, version)
+  )
+)
     }
   } catch {
     return {
@@ -381,13 +545,28 @@ async function fetchDependencyReport(
           <p>No production dependencies found.</p>
         ) : (
           <div className="readme-check-list">
-            {dependencyReport.production.map((dependency) => (
-              <div className="readme-check-item" key={dependency.name}>
-                <strong>{dependency.name}</strong>
-                <span>{dependency.version}</span>
-              </div>
-            ))}
-          </div>
+  {dependencyReport.production.map((dependency) => (
+    <div className="readme-check-item" key={dependency.name}>
+      <strong>{dependency.name}</strong>
+
+      <span>Declared: {dependency.version}</span>
+
+      <span>
+        Latest: {dependency.latestVersion ?? 'Unavailable'}
+      </span>
+
+      <span>
+        Status: {
+          dependency.status === 'latest'
+            ? 'Within declared range'
+            : dependency.status === 'different'
+              ? 'Review version range'
+              : 'Unavailable'
+        }
+      </span>
+    </div>
+  ))}
+</div>
         )}
 
         <h3>Development Dependencies</h3>
@@ -395,21 +574,37 @@ async function fetchDependencyReport(
           <p>No development dependencies found.</p>
         ) : (
           <div className="readme-check-list">
-            {dependencyReport.development.map((dependency) => (
-              <div className="readme-check-item" key={dependency.name}>
-                <strong>{dependency.name}</strong>
-                <span>{dependency.version}</span>
-              </div>
-            ))}
-          </div>
+  {dependencyReport.development.map((dependency) => (
+    <div className="readme-check-item" key={dependency.name}>
+      <strong>{dependency.name}</strong>
+
+      <span>Declared: {dependency.version}</span>
+
+      <span>
+        Latest: {dependency.latestVersion ?? 'Unavailable'}
+      </span>
+
+      <span>
+        Status: {
+          dependency.status === 'latest'
+            ? 'Within declared range'
+            : dependency.status === 'different'
+              ? 'Review version range'
+              : 'Unavailable'
+        }
+      </span>
+    </div>
+  ))}
+</div>
         )}
       </>
     )}
 
     <p className="repo-note">
-      This report lists declared dependencies and versions.
-      It does not verify updates or scan for vulnerabilities.
-    </p>
+  Latest versions are retrieved from the npm registry.
+  A different version does not automatically mean an update is compatible.
+  This tool does not install packages or scan for vulnerabilities.
+</p>
   </div>
 )}
 
