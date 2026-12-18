@@ -45,6 +45,25 @@ type DependencyReport = {
   development: Dependency[]
 }
 
+type SecurityAdvisory = {
+  id: string
+  summary: string
+  url: string
+}
+
+type SecurityDependency = {
+  name: string
+  version: string
+  environment: 'production' | 'development'
+  status: 'vulnerable' | 'no-advisory' | 'unavailable'
+  advisories: SecurityAdvisory[]
+}
+
+type SecurityReport = {
+  status: 'found' | 'missing' | 'unavailable'
+  dependencies: SecurityDependency[]
+}
+
 function extractReadmeLinks(markdown: string): string[] {
   const links = new Set<string>()
 
@@ -82,8 +101,11 @@ function RepoDoctor() {
   const [repo, setRepo] = useState<RepoData | null>(null)
   const [readmeReport, setReadmeReport] = useState<ReadmeReport | null>(null)
 const [linkReport, setLinkReport] = useState<LinkCheck[]>([])  
+  useState<DependencyReport | null>(null)
 const [dependencyReport, setDependencyReport] =
   useState<DependencyReport | null>(null)
+const [securityReport, setSecurityReport] =
+  useState<SecurityReport | null>(null)
 const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -311,12 +333,188 @@ async function fetchDependencyReport(
   }
 }
 
+async function fetchSecurityReport(
+  apiUrl: string
+): Promise<SecurityReport> {
+  try {
+    const response = await fetch(
+      `${apiUrl}/contents/package-lock.json`
+    )
+
+    if (response.status === 404) {
+      return { status: 'missing', dependencies: [] }
+    }
+
+    if (!response.ok) {
+      return { status: 'unavailable', dependencies: [] }
+    }
+
+    const fileData = await response.json()
+
+    if (fileData.encoding !== 'base64' || !fileData.content) {
+      throw new Error('Lockfile content unavailable')
+    }
+
+    const binary = atob(fileData.content.replace(/\s/g, ''))
+    const bytes = Uint8Array.from(
+      binary,
+      character => character.charCodeAt(0)
+    )
+
+    const lockfile = JSON.parse(
+      new TextDecoder('utf-8').decode(bytes)
+    ) as {
+      packages?: Record<string, {
+        version?: string
+        dev?: boolean
+      }>
+    }
+
+    if (!lockfile.packages) {
+      return { status: 'unavailable', dependencies: [] }
+    }
+
+    const dependencies: SecurityDependency[] =
+      Object.entries(lockfile.packages)
+        .filter(([path, pkg]) =>
+          path.includes('node_modules/') &&
+          typeof pkg.version === 'string'
+        )
+        .map(([path, pkg]) => ({
+          name: path.slice(path.lastIndexOf('node_modules/') + 13),
+          version: pkg.version!,
+          environment: pkg.dev ? 'development' : 'production',
+          status: 'unavailable',
+          advisories: []
+        }))
+
+    const validPackages = dependencies
+      .map((dependency, index) => ({ dependency, index }))
+      .filter(({ dependency }) =>
+        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(
+          dependency.version
+        )
+      )
+
+    const advisoryIds = new Set<string>()
+
+    for (let i = 0; i < validPackages.length; i += 1000) {
+      const batch = validPackages.slice(i, i + 1000)
+
+      try {
+        const batchResponse = await fetch(
+          'https://api.osv.dev/v1/querybatch',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              queries: batch.map(({ dependency }) => ({
+                package: {
+                  name: dependency.name,
+                  ecosystem: 'npm'
+                },
+                version: dependency.version
+              }))
+            })
+          }
+        )
+
+        if (!batchResponse.ok) continue
+
+        const batchData = await batchResponse.json()
+
+        if (!Array.isArray(batchData.results)) continue
+
+        batch.forEach(({ dependency, index }, position) => {
+          const result = batchData.results[position]
+
+          if (!result || result.next_page_token) return
+
+          const ids: string[] = Array.isArray(result.vulns)
+            ? result.vulns
+                .map((vulnerability: { id?: string }) => vulnerability.id)
+                .filter((id: unknown): id is string =>
+                  typeof id === 'string'
+                )
+            : []
+
+          dependency.status = ids.length
+            ? 'vulnerable'
+            : 'no-advisory'
+
+          dependency.advisories = ids.map(id => {
+            advisoryIds.add(id)
+
+            return {
+              id,
+              summary: 'Loading advisory details...',
+              url: `https://osv.dev/vulnerability/${id}`
+            }
+          })
+
+          dependencies[index] = dependency
+        })
+      } catch {
+        // Keep unavailable status when a batch request fails.
+      }
+    }
+
+    const advisoryDetails = await Promise.all(
+      [...advisoryIds].map(async id => {
+        try {
+          const response = await fetch(
+            `https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`
+          )
+
+          if (!response.ok) {
+            return [id, 'Advisory details unavailable'] as const
+          }
+
+          const data = await response.json()
+
+          return [
+            id,
+            typeof data.summary === 'string'
+              ? data.summary
+              : 'No summary provided by OSV.'
+          ] as const
+        } catch {
+          return [id, 'Advisory details unavailable'] as const
+        }
+      })
+    )
+
+    const summaries = new Map(advisoryDetails)
+
+    dependencies.forEach(dependency => {
+      dependency.advisories = dependency.advisories.map(advisory => ({
+        ...advisory,
+        summary: summaries.get(advisory.id) ||
+          'Advisory details unavailable'
+      }))
+    })
+
+    return {
+      status: 'found',
+      dependencies
+    }
+  } catch {
+    return {
+      status: 'unavailable',
+      dependencies: []
+    }
+  }
+}
+
   async function inspectRepository() {
     setMessage('')
     setRepo(null)
     setReadmeReport(null)
     setLinkReport([])
     setDependencyReport(null)
+    setSecurityReport(null)
 
 
     const match = repoUrl.trim().match(
@@ -347,6 +545,7 @@ async function fetchDependencyReport(
       const data: RepoData = await response.json()
       setRepo(data)
       setDependencyReport(await fetchDependencyReport(apiUrl))
+      setSecurityReport(await fetchSecurityReport(apiUrl))
       setMessage('Repository information loaded successfully.')
 
       // Read README using GitHub's public API.
@@ -605,6 +804,105 @@ async function fetchDependencyReport(
   A different version does not automatically mean an update is compatible.
   This tool does not install packages or scan for vulnerabilities.
 </p>
+  </div>
+)}
+
+{securityReport && (
+  <div className="readme-check">
+    <span className="eyebrow">OSV SECURITY SCAN</span>
+    <h2>Dependency <span>Security</span></h2>
+
+    {securityReport.status === 'missing' ? (
+      <p className="repo-message">
+        No package-lock.json file found. Exact dependency versions are required.
+      </p>
+    ) : securityReport.status === 'unavailable' ? (
+      <p className="repo-message">
+        Security information could not be loaded.
+      </p>
+    ) : (
+      <>
+        <div className="repo-stats">
+          <div>
+            <strong>
+              {securityReport.dependencies.filter(
+                item => item.status === 'vulnerable'
+              ).length}
+            </strong>
+            <span>Vulnerable</span>
+          </div>
+
+          <div>
+            <strong>
+              {securityReport.dependencies.filter(
+                item => item.status === 'no-advisory'
+              ).length}
+            </strong>
+            <span>No advisory found</span>
+          </div>
+
+          <div>
+            <strong>
+              {securityReport.dependencies.filter(
+                item => item.status === 'unavailable'
+              ).length}
+            </strong>
+            <span>Unavailable</span>
+          </div>
+        </div>
+
+        <h3>Known Vulnerabilities</h3>
+
+        {securityReport.dependencies.filter(
+          item => item.status === 'vulnerable'
+        ).length === 0 ? (
+          <p>No matching advisories found among successfully checked packages.</p>
+        ) : (
+          <div className="readme-check-list">
+            {securityReport.dependencies
+              .filter(item => item.status === 'vulnerable')
+              .map(item => (
+                <div className="readme-check-item" key={`${item.name}-${item.version}`}>
+                  <strong>{item.name}</strong>
+                  <span>Version: {item.version}</span>
+                  <span>Type: {item.environment}</span>
+
+                  {item.advisories.map(advisory => (
+                    <div key={advisory.id}>
+                      <strong>{advisory.id}</strong>
+                      <p>{advisory.summary}</p>
+                      <a
+                        href={advisory.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View advisory ↗
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ))}
+          </div>
+        )}
+
+        <h3>Unavailable Checks</h3>
+        {securityReport.dependencies
+          .filter(item => item.status === 'unavailable')
+          .map(item => (
+            <div className="readme-check-item" key={`${item.name}-${item.version}`}>
+              <strong>{item.name}</strong>
+              <span>Version: {item.version}</span>
+              <span>Result: Unavailable</span>
+            </div>
+          ))}
+      </>
+    )}
+
+    <p className="repo-note">
+      Powered by the OSV vulnerability database.
+      No matching advisory does not guarantee a package is secure.
+      This scanner is read-only and does not modify packages.
+    </p>
   </div>
 )}
 
