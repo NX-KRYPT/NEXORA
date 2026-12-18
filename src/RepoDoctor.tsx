@@ -32,6 +32,17 @@ type LinkCheck = {
   detail: string
 }
 
+type Dependency = {
+  name: string
+  version: string
+}
+
+type DependencyReport = {
+  status: 'found' | 'missing' | 'unavailable'
+  production: Dependency[]
+  development: Dependency[]
+}
+
 function extractReadmeLinks(markdown: string): string[] {
   const links = new Set<string>()
 
@@ -69,14 +80,79 @@ function RepoDoctor() {
   const [repo, setRepo] = useState<RepoData | null>(null)
   const [readmeReport, setReadmeReport] = useState<ReadmeReport | null>(null)
 const [linkReport, setLinkReport] = useState<LinkCheck[]>([])  
+const [dependencyReport, setDependencyReport] =
+  useState<DependencyReport | null>(null)
 const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+
+async function fetchDependencyReport(
+  apiUrl: string
+): Promise<DependencyReport> {
+  try {
+    const response = await fetch(`${apiUrl}/contents/package.json`)
+
+    if (response.status === 404) {
+      return {
+        status: 'missing',
+        production: [],
+        development: []
+      }
+    }
+
+    if (!response.ok) {
+      return {
+        status: 'unavailable',
+        production: [],
+        development: []
+      }
+    }
+
+    const fileData = await response.json()
+
+    if (fileData.encoding !== 'base64' || !fileData.content) {
+      throw new Error('package.json content unavailable.')
+    }
+
+    const binary = atob(fileData.content.replace(/\s/g, ''))
+    const bytes = Uint8Array.from(
+      binary,
+      character => character.charCodeAt(0)
+    )
+
+    const packageData = JSON.parse(
+      new TextDecoder('utf-8').decode(bytes)
+    )
+
+    return {
+      status: 'found',
+      production: Object.entries(
+        packageData.dependencies || {}
+      ).map(([name, version]) => ({
+        name,
+        version: String(version)
+      })),
+      development: Object.entries(
+        packageData.devDependencies || {}
+      ).map(([name, version]) => ({
+        name,
+        version: String(version)
+      }))
+    }
+  } catch {
+    return {
+      status: 'unavailable',
+      production: [],
+      development: []
+    }
+  }
+}
 
   async function inspectRepository() {
     setMessage('')
     setRepo(null)
     setReadmeReport(null)
     setLinkReport([])
+    setDependencyReport(null)
 
 
     const match = repoUrl.trim().match(
@@ -106,6 +182,7 @@ const [loading, setLoading] = useState(false)
 
       const data: RepoData = await response.json()
       setRepo(data)
+      setDependencyReport(await fetchDependencyReport(apiUrl))
       setMessage('Repository information loaded successfully.')
 
       // Read README using GitHub's public API.
@@ -265,6 +342,76 @@ const [loading, setLoading] = useState(false)
           </div>
         </div>
       )}
+
+{dependencyReport && (
+  <div className="readme-check">
+    <span className="eyebrow">DEPENDENCY HEALTH CHECK</span>
+    <h2>Dependency <span>Analysis</span></h2>
+
+    {dependencyReport.status === 'missing' ? (
+      <p className="repo-message">
+        No package.json file found in this repository.
+      </p>
+    ) : dependencyReport.status === 'unavailable' ? (
+      <p className="repo-message">
+        Dependency information could not be loaded.
+      </p>
+    ) : (
+      <>
+        <div className="repo-stats">
+          <div>
+            <strong>{dependencyReport.production.length}</strong>
+            <span>Production</span>
+          </div>
+          <div>
+            <strong>{dependencyReport.development.length}</strong>
+            <span>Development</span>
+          </div>
+          <div>
+            <strong>
+              {dependencyReport.production.length +
+                dependencyReport.development.length}
+            </strong>
+            <span>Total</span>
+          </div>
+        </div>
+
+        <h3>Production Dependencies</h3>
+        {dependencyReport.production.length === 0 ? (
+          <p>No production dependencies found.</p>
+        ) : (
+          <div className="readme-check-list">
+            {dependencyReport.production.map((dependency) => (
+              <div className="readme-check-item" key={dependency.name}>
+                <strong>{dependency.name}</strong>
+                <span>{dependency.version}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <h3>Development Dependencies</h3>
+        {dependencyReport.development.length === 0 ? (
+          <p>No development dependencies found.</p>
+        ) : (
+          <div className="readme-check-list">
+            {dependencyReport.development.map((dependency) => (
+              <div className="readme-check-item" key={dependency.name}>
+                <strong>{dependency.name}</strong>
+                <span>{dependency.version}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    )}
+
+    <p className="repo-note">
+      This report lists declared dependencies and versions.
+      It does not verify updates or scan for vulnerabilities.
+    </p>
+  </div>
+)}
 
 {readmeReport?.status === 'found' && (
   <div className="link-check">
